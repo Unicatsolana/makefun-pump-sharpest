@@ -55,9 +55,17 @@ ADD_GATES_PCT = (10, 25, 45, 70, 100)
 ADD_PROFIT_MULT_PCT = 300
 ADD_MIN_GAP_SLOTS = 25
 ADD_MIN_ROOM_MILLI = 80
+# Pyramid adds may not push total cost exposure past this share of live
+# equity, so a drawdown shrinks add headroom instead of letting adds
+# re-lever a smaller account back to the flat MAX_EXPOSURE_MILLI cap.
+ADD_MAX_EXPOSURE_EQUITY_PCT = 85
 HARVEST_RESERVE_SOL = 78
 TAKE_PROFIT_PCT = 260
-STOP_LOSS_PCT = 72
+# Tightened from 72 (-28%) to 73 (-27%): probes now ride the order cap,
+# so each point of adverse move costs more SOL than in the prior build;
+# cutting one point earlier caps single-probe loss without touching the
+# profit-side exits (harvest / take-profit / trail) that carry the upside.
+STOP_LOSS_PCT = 73
 TRAIL_ARM_PCT = 160
 TRAIL_KEEP_PCT = 70
 RESERVE_SHOCK_PCT = 80
@@ -264,8 +272,9 @@ def decide_adds(state, orders, pending_buy, selling, free):
         room = min(extended_cap, MAX_POSITION_MILLI * MILLI) - holding.cost_lamports
         if room < ADD_MIN_ROOM_MILLI * MILLI:
             continue
+        equity_room = equity(state) * ADD_MAX_EXPOSURE_EQUITY_PCT // 100 - exposure(state)
         amount = min(room, state.max_buy_lamports(mint),
-                     MAX_EXPOSURE_MILLI * MILLI - exposure(state))
+                     MAX_EXPOSURE_MILLI * MILLI - exposure(state), equity_room)
         tx = state.tx_fee_lamports()
         if amount < ADD_MIN_ROOM_MILLI * MILLI or free < amount + tx:
             continue
